@@ -57,7 +57,7 @@ export function Catalog({ visible, courses, current, selected, overlaps, select 
     if (!visible) return;
     function focusSearch(event: KeyboardEvent) {
       if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey &&
-        event.target === document.body && search.current?.offsetWidth) {
+        !(event.target instanceof HTMLInputElement) && search.current?.offsetWidth) {
         event.preventDefault();
         search.current.focus();
       }
@@ -67,8 +67,8 @@ export function Catalog({ visible, courses, current, selected, overlaps, select 
   }, [visible]);
 
   // 時間割に戻っても検索条件とページは保持し、一覧を表示するときだけ集計する。
-  if (!visible) return null;
 
+  if (!visible) return null;
   const groups = current ? [...new Set(courses.map(c => courseGroup(c.code)))].filter(Boolean) : [];
   const { category } = filters;
   const subGroup = category && !categories.includes(category);
@@ -103,7 +103,7 @@ export function Catalog({ visible, courses, current, selected, overlaps, select 
   return (
     <section ref={top} className="catalog">
       <div className="section-title">
-        <h1>講義一覧<span className="count" aria-live="polite">{results.length}件</span></h1>
+        <h1>講義を探す<span className="count" aria-live="polite">{results.length}件</span></h1>
         <label className="switch">
           <input type="checkbox" role="switch" checked={filters.selectedOnly}
             onChange={e => change({ selectedOnly: e.target.checked })} />

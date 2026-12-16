@@ -25,8 +25,7 @@ export function SlotPicker({ title, time, options, selected, current, mathCodes,
   const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [selectedOnly, setSelectedOnly] = useState(false);
-  const [draft, setDraft] = useState<Record<string, boolean>>({});
-  const [swap, setSwap] = useState<{ add: Course; remove: Course[] } | null>(null);
+  const [swap, setSwap] = useState<{ add: Course; remove: Course[]; math: boolean } | null>(null);
   const chosen = new Set(selected.map(c => c.id));
   const keywords = query.trim().split(/\s+/).map(normalize);
   const visible = options.filter(c =>
@@ -38,8 +37,8 @@ export function SlotPicker({ title, time, options, selected, current, mathCodes,
     dialog.current?.showModal();
   }, []);
 
-  function add(c: Course, replace: Course[] = []) {
-    changeCourses([c.id], replace.map(other => other.id), { code: c.code, enabled: draft[c.code] ?? false });
+  function add(c: Course, math: boolean, replace: Course[] = []) {
+    changeCourses([c.id], replace.map(other => other.id), { code: c.code, enabled: math });
     if (time) dialog.current?.close();
   }
 
@@ -77,11 +76,11 @@ export function SlotPicker({ title, time, options, selected, current, mathCodes,
             </div>)}
             <ArrowDown size={18} />
             <div className="new-course">
-              <strong>{swap.add.title}</strong><small>{swap.add.code} · {schedule(swap.add)} · {swap.add.credits}単位</small>
+              <strong>{swap.add.title}</strong><small>{swap.add.code} · {schedule(swap.add)} · {swap.add.credits}単位{swap.math && " · 数理情報科目"}</small>
             </div>
             <div className="swap-buttons">
               <button className="outline" onClick={() => setSwap(null)}>戻る</button>
-              <button className="primary" onClick={() => add(swap.add, swap.remove)}>入れ替える</button>
+              <button className="primary" onClick={() => add(swap.add, swap.math, swap.remove)}>入れ替える</button>
             </div>
           </div>
         ) : (
@@ -90,7 +89,14 @@ export function SlotPicker({ title, time, options, selected, current, mathCodes,
               const active = chosen.has(c.id);
               const clashes = active || !time ? [] : selected.filter(other => overlapsWith(c, other));
               const elsewhere = clashes.filter(other => !options.includes(other));
-              const math = current && (active ? mathCodes.includes(c.code) : draft[c.code] ?? false);
+              const canChooseMath = current && isMathSubstitute(c.code);
+              const math = active && canChooseMath && mathCodes.includes(c.code);
+              const ActionIcon = clashes.length ? ArrowRightLeft : Plus;
+              const action = clashes.length ? "入れ替え" : "追加";
+              function choose(asMath: boolean) {
+                if (clashes.length) setSwap({ add: c, remove: clashes, math: asMath });
+                else add(c, asMath);
+              }
               return (
                 <li key={c.id} className={active ? "picked" : ""}>
                   <div className="option-info">
@@ -104,13 +110,10 @@ export function SlotPicker({ title, time, options, selected, current, mathCodes,
                       </span>
                       <span>{schedule(c)}</span>
                     </div>
-                    {current && isMathSubstitute(c.code) && (
+                    {active && canChooseMath && (
                       <label className="option-math">
-                        <input type="checkbox" checked={math} onChange={e => {
-                          const enabled = e.target.checked;
-                          if (active) changeCourses([], [], { code: c.code, enabled });
-                          setDraft({ ...draft, [c.code]: enabled });
-                        }} />
+                        <input type="checkbox" checked={math} onChange={e =>
+                          changeCourses([], [], { code: c.code, enabled: e.target.checked })} />
                         数理情報として登録
                       </label>
                     )}
@@ -126,12 +129,15 @@ export function SlotPicker({ title, time, options, selected, current, mathCodes,
                         if (time) dialog.current?.close();
                       }}><Minus size={14} />外す</button>
                     </div>
-                  ) : clashes.length ? (
-                    <button className="icon-action" onClick={() => setSwap({ add: c, remove: clashes })}>
-                      <ArrowRightLeft size={14} />入れ替え
-                    </button>
                   ) : (
-                    <button className="icon-action" onClick={() => add(c)}><Plus size={15} />追加</button>
+                    <div className="add-actions">
+                      <button className="icon-action" onClick={() => choose(false)}>
+                        <ActionIcon size={15} />{canChooseMath ? "通常" + action : action}
+                      </button>
+                      {canChooseMath && <button className="icon-action as-math" onClick={() => choose(true)}>
+                        <ActionIcon size={15} />数理情報として{action}
+                      </button>}
+                    </div>
                   )}
                 </li>
               );

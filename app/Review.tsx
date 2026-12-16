@@ -24,7 +24,7 @@ export function Review({ report, selected, program, setProgram, mathCodes, setMa
 
   return (
     <section className="review">
-      <div className="section-title"><h1>履修チェック</h1></div>
+      <div className="section-title"><h1>履修要件の詳細</h1></div>
       <div className="panel review-card">
         <div className="row-between">
           <h2>時間割の重複</h2>

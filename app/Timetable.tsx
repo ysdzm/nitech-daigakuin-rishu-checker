@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarRange, CircleAlert, Clock3, Monitor, MousePointerClick, Plus } from "lucide-react";
+import { CalendarRange, CircleAlert, Clock3, Monitor, Search, ChevronRight } from "lucide-react";
 import { type Course, coursesBySlot, days, periods, quarters } from "./courses";
 import { SlotPicker, type PickerActions } from "./SlotPicker";
 
@@ -12,14 +12,20 @@ const flexible = [
   { format: "集中", icon: CalendarRange },
 ];
 
+function uniqueTitles(courses: Course[]) {
+  return [...new Map(courses.map(c => [c.title, c])).values()];
+}
+
 type TimetableProps = PickerActions & {
+  fieldFilter: React.ReactNode;
+  onSearch: () => void;
   courses: Course[];
   quarter: number;
   setQuarter: (q: number) => void;
   load: number[] | null;
 };
 
-export function Timetable({ courses, quarter, setQuarter, load, ...actions }: TimetableProps) {
+export function Timetable({ fieldFilter, onSearch, courses, quarter, setQuarter, load, ...actions }: TimetableProps) {
   const [slot, setSlot] = useState<{ key: string; title: string; time?: string } | null>(null);
   const options = coursesBySlot(courses, quarter);
   const chosen = coursesBySlot(actions.selected, quarter);
@@ -28,7 +34,10 @@ export function Timetable({ courses, quarter, setQuarter, load, ...actions }: Ti
     <section className="planner">
       <div className="section-title">
         <h1>時間割</h1>
-        <span className="grid-hint"><MousePointerClick size={16} />マスを選ぶと講義の候補が開きます</span>
+        <div className="planner-tools">
+          {fieldFilter}
+          <button className="link" onClick={onSearch}><Search size={16} />講義を探す</button>
+        </div>
       </div>
       <div className="quarters" role="group" aria-label="表示するクォーター">
         {quarters.map(q => (
@@ -50,14 +59,15 @@ export function Timetable({ courses, quarter, setQuarter, load, ...actions }: Ti
                 {days.map(day => {
                   const key = day + p;
                   const title = `${day}曜 ${p}–${p + 1}限`;
-                  const count = options.get(key)!.length;
+                  const candidates = uniqueTitles(options.get(key)!);
+                  const count = candidates.length;
                   const placed = chosen.get(key)!;
                   const collision = placed.length > 1;
                   return (
                     <td key={day} className={collision ? "collision" : ""}>
-                      {count ? (
+                      {count || placed.length ? (
                         <button className={placed.length ? "slot filled" : "slot available"}
-                          aria-label={`${title}　${placed.map(c => c.title).join("、")}　候補${count}件`}
+                          aria-label={`${title}　${placed.length ? "選択中" : "候補"}　${(placed.length ? placed : candidates).map(c => c.title).join("、")}`}
                           aria-haspopup="dialog" onClick={() => setSlot({ key, title, time: times[i] })}>
                           {collision && <span className="conflict"><CircleAlert size={13} />重複</span>}
                           {placed.length ? placed.map(c => {
@@ -70,7 +80,12 @@ export function Timetable({ courses, quarter, setQuarter, load, ...actions }: Ti
                                 {c.title}<small>{continued ? "前のコマから連続" : `${c.term} · ${c.credits}単位`}</small>
                               </span>
                             );
-                          }) : <><Plus size={16} /><span>{count}件</span></>}
+                          }) : candidates.map(c => (
+                            <span className="candidate" key={c.title}>
+                              <i className={c.category === "共通科目" ? "dot" : "dot teal"} />
+                              {c.title}
+                            </span>
+                          ))}
                         </button>
                       ) : <span className="unavailable" aria-label="開講なし">–</span>}
                     </td>
@@ -90,21 +105,29 @@ export function Timetable({ courses, quarter, setQuarter, load, ...actions }: Ti
       </div>
       <div className="flexible">
         {flexible.map(({ format, icon: Icon }) => {
-          const count = options.get(format)!.length;
+          const candidates = uniqueTitles(options.get(format)!);
+          const count = candidates.length;
           const placed = chosen.get(format)!;
+          const preview = placed.length ? uniqueTitles(placed) : candidates;
           return (
-            <button className="panel" key={format} aria-haspopup="dialog" disabled={!count}
+            <button className="panel" key={format} aria-haspopup="dialog" disabled={!count && !placed.length}
               onClick={() => setSlot({ key: format, title: format })}>
               <Icon size={19} />
-              <span>{format}<small>{placed.length ? `${placed.length}件選択中` : `候補 ${count}件`}</small></span>
-              <Plus size={17} />
+              <span className="flexible-info">
+                {format}<small>{placed.length ? `${placed.length}件選択中` : `候補 ${count}科目`}</small>
+                {!!preview.length && <span className="flexible-preview">
+                  {preview.slice(0, 3).map(c => c.title).join("、")}
+                  {preview.length > 3 && ` ほか${preview.length - 3}科目`}
+                </span>}
+              </span>
+              <ChevronRight size={17} />
             </button>
           );
         })}
       </div>
       <p className="schedule-note">全遠隔・集中講義の日程はシラバスで確認してください。</p>
       {slot && <SlotPicker {...actions} title={`${quarter}Q　${slot.title}`} time={slot.time}
-        options={options.get(slot.key)!} close={() => setSlot(null)} />}
+        options={[...new Set([...options.get(slot.key)!, ...chosen.get(slot.key)!])]} close={() => setSlot(null)} />}
     </section>
   );
 }

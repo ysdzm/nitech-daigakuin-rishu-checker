@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  BookOpen, CalendarDays, ChevronDown, CircleHelp, ClipboardCheck, ExternalLink,
+  ChevronDown, CircleHelp, ExternalLink,
   GraduationCap, X,
 } from "lucide-react";
 import data2024 from "@/public/courses-2024.json";
+import { CsvImport } from "./CsvImport";
 import data2025 from "@/public/courses-2025.json";
 import data2026 from "@/public/courses-2026.json";
 import { conflicts, parseCourse, registrationLoad, syllabusSearch } from "./courses";
-import { checkRequirements, isMathSubstitute, programs } from "./requirements";
+import { checkRequirements, courseGroup, isMathSubstitute, programs } from "./requirements";
+import { FieldFilter } from "./FieldFilter";
 import { Catalog } from "./Catalog";
-import { Summary } from "./Summary";
+import { RequirementsBar, Summary } from "./Summary";
 import { Timetable } from "./Timetable";
 import { Review } from "./Review";
 
@@ -22,15 +24,10 @@ const catalogs = {
 };
 type Year = keyof typeof catalogs;
 const years: Year[] = [2026, 2025, 2024];
-const tabs = [
-  { title: "時間割", icon: CalendarDays },
-  { title: "講義一覧", icon: BookOpen },
-  { title: "履修チェック", icon: ClipboardCheck },
-] as const;
-type View = typeof tabs[number]["title"];
-
+const groups = [...new Set(years.flatMap(y => catalogs[y].map(c => courseGroup(c.code))))];
 const storageKey = "nitech-rishu:plan:v1";
 type Plan = {
+  fields: string[];
   year: Year;
   program: string;
   ids: Record<Year, string[]>;
@@ -39,7 +36,7 @@ type Plan = {
 };
 
 const initialPlan: Plan = {
-  year: 2026, program: "", ids: { 2024: [], 2025: [], 2026: [] },
+  fields: [], year: 2026, program: "", ids: { 2024: [], 2025: [], 2026: [] },
   mathCodes: [], quarter: { 2024: 1, 2025: 1, 2026: 1 },
 };
 
@@ -62,6 +59,7 @@ function readPlan() {
   return {
     year: years.find(y => y === data.year) ?? initialPlan.year,
     program: programs.find(p => p === data.program) ?? "",
+    fields: groups.filter(g => Array.isArray(data.fields) && data.fields.includes(g)),
     ids, mathCodes, quarter,
   };
 }
@@ -69,7 +67,9 @@ function readPlan() {
 export default function Home() {
   const [plan, setPlan] = useState(initialPlan);
   const [saved, setSaved] = useState<boolean | null>(null);
-  const [view, setView] = useState<View>("時間割");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const search = useRef<HTMLDialogElement>(null);
+  const details = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -91,9 +91,10 @@ export default function Home() {
     }
   }, [plan, saved]);
 
-  const { year, program } = plan;
+  const { year, program, fields } = plan;
   const courses = catalogs[year];
   const ids = new Set(plan.ids[year]);
+  const candidates = fields.length ? courses.filter(c => fields.includes(courseGroup(c.code))) : courses;
   const selected = courses.filter(c => ids.has(c.id));
   const overlaps = conflicts(selected);
   const load = registrationLoad(selected);
@@ -129,11 +130,6 @@ export default function Home() {
     });
   }
 
-  function navigate(to: View) {
-    setView(to);
-    window.scrollTo(0, 0);
-  }
-
   return (
     <>
       <header className="site-header">
@@ -142,15 +138,6 @@ export default function Home() {
             <span className="brand-icon"><GraduationCap size={27} strokeWidth={2.1} /></span>
             <span>名工大院<span className="brand-space">履修チェッカー</span></span>
           </div>
-          <nav aria-label="メインメニュー">
-            {tabs.map(({ title, icon: Icon }) => (
-              <button key={title} aria-current={view === title ? "page" : undefined}
-                onClick={() => navigate(title)}>
-                <Icon size={18} />{title}
-                {title === "時間割" && overlaps.size > 0 && <span className="alert-dot" />}
-              </button>
-            ))}
-          </nav>
           <div className="header-end">
             <label className="select year">
               <select aria-label="開講年度" value={year} onChange={e => {
@@ -169,30 +156,42 @@ export default function Home() {
       </header>
 
       <main className="wrap workspace">
-        <div className="workspace-main">
-          <Catalog key={year} visible={view === "講義一覧"} courses={courses} current={current} selected={ids}
+        <RequirementsBar report={report} selected={selected} program={program} setProgram={setProgram}
+          overlaps={overlaps.size} overLimit={overLimit} onDetails={() => details.current?.showModal()} />
+        <Timetable key={year} courses={candidates}
+          fieldFilter={<FieldFilter groups={groups} fields={fields}
+            apply={fields => setPlan(prev => ({ ...prev, fields }))} />} selected={selected}
+          quarter={plan.quarter[year]} setQuarter={setQuarter} load={cap ? load : null}
+          current={current} mathCodes={plan.mathCodes} changeCourses={changeCourses}
+          onSearch={() => { setSearchOpen(true); search.current?.showModal(); }} />
+        <Summary year={year} selected={selected} saved={saved} overlaps={overlaps}
+          mathCodes={current ? plan.mathCodes : []} remove={ids => changeCourses([], ids)}>
+          <CsvImport key={year} year={year} courses={courses} selected={selected}
+            add={(added, math) => {
+              changeCourses(added, []);
+              if (current && math.length) setPlan(prev => ({
+                ...prev, mathCodes: [...new Set([...prev.mathCodes, ...math.filter(isMathSubstitute)])],
+              }));
+            }} />
+        </Summary>
+        <dialog className="modal sheet" ref={search} onClose={() => setSearchOpen(false)} aria-label="講義を探す">
+          <form method="dialog"><button className="icon" aria-label="閉じる"><X /></button></form>
+          <Catalog visible={searchOpen} key={[year, ...fields].join("-")} courses={candidates} current={current} selected={ids}
             overlaps={overlaps} select={(ids, add) => changeCourses(add ? ids : [], add ? [] : ids)} />
-          {view === "時間割" && <Timetable key={year} courses={courses} selected={selected}
-            quarter={plan.quarter[year]} setQuarter={setQuarter} load={cap ? load : null}
-            current={current} mathCodes={plan.mathCodes} changeCourses={changeCourses} />}
-          {view === "履修チェック" && <Review report={report} selected={selected}
-            program={program} setProgram={setProgram}
+        </dialog>
+        <dialog className="modal sheet requirements-detail" ref={details} aria-label="履修要件の詳細">
+          <form method="dialog"><button className="icon" aria-label="閉じる"><X /></button></form>
+          <Review report={report} selected={selected} program={program} setProgram={setProgram}
             mathCodes={plan.mathCodes} setMathCodes={mathCodes => setPlan({ ...plan, mathCodes })}
             load={load} cap={cap} overlaps={overlaps}
             showTimetable={() => {
               const first = selected.find(c => overlaps.has(c.id));
               const other = first && overlaps.get(first.id)?.[0];
-              const conflictQuarter = first?.active.find(q => other?.active.includes(q));
-              if (conflictQuarter) setQuarter(conflictQuarter);
-              navigate("時間割");
-            }} />}
-        </div>
-        <Summary year={year} selected={selected} saved={saved} overlaps={overlaps} overLimit={overLimit}
-          mathCodes={current ? plan.mathCodes : []}
-          remove={ids => changeCourses([], ids)} report={view === "履修チェック" ? null : report}
-          program={program} setProgram={setProgram}
-          action={view === "履修チェック" ? "時間割に戻る" : "履修チェック"}
-          onAction={() => navigate(view === "履修チェック" ? "時間割" : "履修チェック")} />
+              const q = first?.active.find(q => other?.active.includes(q));
+              if (q) setQuarter(q);
+              details.current?.close();
+            }} />
+        </dialog>
       </main>
 
       <footer className="wrap footer">
@@ -205,13 +204,15 @@ export default function Home() {
           <button className="icon" aria-label="閉じる" onClick={() => help.current?.close()}><X /></button>
         </div>
         <h3>1. 空きコマから選ぶ</h3>
-        <p>時間割の数字は、そのコマで開講される講義の数です。マスを押して講義を追加します。前期の講義は1・2Q、後期の講義は3・4Qにまとめて入ります。</p>
+        <p>時間割には開講される講義名が並びます。同名の講義はまとめて表示します。マスを押して担当教員や時間割番号を確認し、講義を追加します。前期の講義は1・2Q、後期の講義は3・4Qにまとめて入ります。</p>
         <h3>2. 入れ替え・取り消し</h3>
         <p>講義の入ったマスを押すと入れ替えや解除ができます。連続する時限や複数の曜日にまたがる講義は全枠が連動します。全遠隔・集中は表の下から選べます。詳しい日程はシラバスで確認してください。</p>
         <h3>3. 履修計画を確認する</h3>
-        <p>2026年度は所属プログラムを選ぶと、講義を変更するたびに不足単位が更新されます。数理情報に振り替える講義は個別に指定してください。実際の登録は大学の教務情報システムで行ってください。</p>
+        <p>2026年度は所属プログラムを選ぶと、講義を変更するたびに不足単位が更新されます。「詳細」で不足項目を確認し、数理情報に振り替える講義を指定できます。実際の登録は大学の教務情報システムで行ってください。</p>
         <h3>講義名から探すとき</h3>
-        <p>講義一覧では教員名や時間割番号も検索できます。こちらで選んだ講義も時間割に反映され、重複するコマは赤で表示されます。</p>
+        <p>「全分野」で候補を絞れます。設定は全年度共通で、CSV読み込みには影響しません。「講義を探す」では教員名や時間割番号も検索できます。こちらで選んだ講義も時間割に反映され、重複するコマは赤で表示されます。</p>
+        <h3>CSVから追加する</h3>
+        <p>開講年度を合わせて「CSVを読み込む」を押します。成績表の「科目」「合否」列を使い、修得年度・修得学期があれば候補を絞ります。同名の講義は時間割番号を選んでください。既存の選択は残ります。</p>
         <h3>保存と書き出し</h3>
         <p>選択内容は開講年度ごとにこのブラウザーに保存します。選択した講義はCSVでダウンロードできます。ブラウザーのデータを消すと選択も消えます。</p>
         <a href={syllabusSearch} target="_blank" rel="noreferrer">名工大の公式シラバスを開く<ExternalLink size={15} /></a>
