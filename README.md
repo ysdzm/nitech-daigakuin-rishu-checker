@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 名工大院 履修チェッカー
 
-## Getting Started
+名古屋工業大学大学院 工学研究科博士前期課程（工学専攻）向けの非公式な履修計画ツールです。時間割の空きコマから講義を選ぶと、修了に必要な残りの単位を自動計算します。大学の教務情報システムへの登録・変更は行いません。
 
-First, run the development server:
+## 使い方
 
-```bash
+1. **時間割**で開講年度とクォーターを選びます。2026年度は所属プログラムを指定すると、講義を変更するたびに修了単位の見込みが更新されます。
+2. **空きコマの「＋」**を押して、その時間に開講される講義から選びます。数字は候補数です。たとえば2026年度1Qの月曜3〜4限は5択で、「情報空間論」を追加すると月曜1〜4限が埋まります。前期の講義は1・2Q、後期の講義は3・4Qに入ります。選択済みのマスを押すと講義を外したり、入れ替えたりできます。別の曜日やクォーターで重なる講義も入れ替え前に表示します。
+3. **履修チェック**で要件ごとの不足単位や登録上限を確認できます。数理情報への振り替えは、マスの候補画面か履修チェックで指定します。大学の履修登録画面でも同じ指定が必要です。
+4. **選択した講義**からCSVを保存できます。スマートフォンでは見出しをタップして一覧を展開します。選択は開講年度別にブラウザーのローカルストレージへ保存されます。
+
+全遠隔・集中は時間割の下から複数選べます。重複判定の対象外なので、日程は各講義のシラバスで確認してください。講義名・教員名・時間割番号から探す場合は**講義一覧**を使えます。一覧から選んだ講義も同じ時間割に反映し、重複するマスは赤で表示します。
+
+## 対象と判定範囲
+
+[名工大の公式シラバス](https://syllabus.ict.nitech.ac.jp/search2.php)の検索結果を収録しています。開講状況や手続きの変更は[大学院生向け履修登録案内](https://course.web.nitech.ac.jp/graduate.html)と各講義のシラバスで確認してください。
+
+| 開講年度 | 収録件数 | 検索・時間割・単位合計 | プログラム別要件・登録上限 |
+| --- | ---: | --- | --- |
+| 2026 | 640 | 対応 | 2026年度入学の19プログラム |
+| 2025 | 645 | 対応 | 対象外 |
+| 2024 | 652 | 対応 | 対象外 |
+
+単位要件は2026年度『大学院 学生生活案内』の別表2、別表4および63〜69頁、登録上限は72〜73頁に基づきます。算入先の選択については大学院生向け履修登録案内の「数理情報科目について」も参照しています。
+
+### 2026年度入学者の単位要件
+
+以下の単位数はすべて最低数です。共通科目と専門教育科目の最低数を足しても、合計の要件には2単位足りません。各区分の条件を満たしたうえで、修了に算入できる科目から残りの単位を修得します。
+
+- **共通科目は全プログラムで4単位**。必修の「工学研究者基盤」を含む一般共通2単位と、倫理科目1単位を含む産業・経営リテラシー2単位が必要です。倫理は1科目のみで、同一年度の登録は1回までです。
+- **全プログラムで数理情報1単位**が必要です。実践演習は創造工学が10単位、その他が8単位です。このうち工学セミナーまたは学術セミナーから4単位を修得します。
+
+| プログラム | 合計 | 専門教育 | 専門教育の追加条件 | 冊子の頁 |
+| --- | ---: | ---: | --- | --- |
+| 下記以外の14プログラム | 30 | 24 | 所属する系の専門工学8単位と、他系・複合分野・先端科目の専門工学2単位 | 57、59〜60 |
+| 創造工学 | 34 | 28 | 専門工学8単位にフロンティア科学特別講究1単位、工学デザイン8単位にワークショップ4単位、実践演習10単位に研究インターンシップ4単位を含める | 57 |
+| 社会人イノベーション | 30 | 24 | 専門工学8単位と工学デザイン6単位。後者はワークショップ4単位と技術プレゼンテーション2単位を含む | 58 |
+| カーボンニュートラル | 30 | 24 | 専門工学10単位にカーボンニュートラル特論Ⅰ〜Ⅲの3単位を含める | 58 |
+| 医学工学 | 30 | 24 | 専門工学10単位に医学工学デザイン特論2単位と、指定A〜Cのうち2区分以上から計3単位を含める | 59〜60 |
+| 未来通信 | 30 | 24 | 専門工学10単位に未来通信特論1単位と、指定A・B両区分から計4単位を含める | 59〜60 |
+
+1年次は原則20単位以上の履修を計画します（34頁）。工学デザインワークショップⅢ・Ⅳと工学・学術セミナーⅢ・Ⅳを1年次に履修できるのは、社会人イノベーションプログラムのみです（52〜53頁）。アプリでは該当科目に注意を表示し、学年にかかわらず仮集計します。
+
+### 判定上の注意
+
+- 「履修サマリー」は選択した全講義の合計です。「修了単位の見込み」と「履修チェック」では同名科目を1回にまとめ、倫理科目は時間割番号順で最初の1科目を採用します。工学・学術セミナーの混在時は単位数の多い系列のみを仮集計し、同数なら工学を採用します。選択を見直すよう注意を表示します。
+- 2026年度の登録上限は各クォーター12単位です。半期科目は各クォーターに半分ずつ配分し、登録対象外科目は除きます。社会人イノベーションプログラムにはこの上限を適用しません。
+- 修了要件と照合するのは選択した2026年度の講義のみです。過年度の修得・認定単位、学年や個別事情による履修可否、研究指導・学位審査などを含む正式な修了判定はできません。
+
+## ローカルで実行
+
+Node.js 24 と npm を使用します。
+
+```sh
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+[http://localhost:3000](http://localhost:3000) を開きます。講義データはビルドに含まれ、実行時に大学のサイトへ取りに行く処理はありません。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```sh
+npm test
+npm run lint
+npm run build
+npm start
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+GitHub Pages 向けには `.github/workflows/nextjs.yml` がテストと静的ビルドを行います。ローカルで同じ出力を作るには、PowerShell で次のコマンドを実行します。
 
-## Learn More
+```powershell
+$env:GITHUB_PAGES = "true"
+$env:NEXT_PUBLIC_BASE_PATH = "/nitech-daigakuin-rishu-checker"
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+出力先は `out/` です。通常の開発に戻るときは新しいシェルを開きます。
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## データ更新
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+公開シラバスの検索結果から年度別に `public/courses-YYYY.json` を生成します。更新には Python 3.10 以上の標準ライブラリを使用します。
 
-## Deploy on Vercel
+```sh
+python scripts/import-courses.py 2026
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+年度は2024〜2026を指定できます。取得件数・時間割番号・シラバスIDを検証してからファイルを更新します。更新後は件数と講義内容の差分を確認し、`npm test` を実行してください。年度を追加する場合は `app/page.tsx` の年度一覧・講義データ、`app/courses.ts` の時間割形式、`app/requirements.ts` の要件と科目対応を新年度の資料で確認してください。過年度の時間割番号は別の講義に使われることがあります。
